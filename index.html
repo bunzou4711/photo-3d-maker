@@ -143,6 +143,27 @@
   .howto ol{margin:6px 0 0;padding-left:20px}
   footer{color:var(--ink2);font-size:12px;line-height:1.7;padding:4px 2px 0}
   .mono{font-family:ui-monospace,"SF Mono",Menlo,monospace}
+
+  /* TRELLIS.2 direct panel */
+  .t2-steps{list-style:none;margin:12px 0 4px;padding:0;font-size:13.5px}
+  .t2-steps li{display:flex;gap:9px;align-items:flex-start;padding:6px 0;color:var(--ink2)}
+  .t2-steps .dot{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;margin-top:1px;background:var(--panel)}
+  .t2-steps li.doing{color:var(--ink);font-weight:700}
+  .t2-steps li.doing .dot{border-color:var(--accent);border-top-color:transparent;animation:t2spin .9s linear infinite}
+  .t2-steps li.done{color:var(--ink)}
+  .t2-steps li.done .dot{background:var(--ok);border-color:var(--ok);color:#fff}
+  .t2-steps li.fail .dot{background:#b3261e;border-color:#b3261e;color:#fff}
+  @keyframes t2spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion: reduce){ .t2-steps li.doing .dot{animation:none} }
+  .t2-err{display:none;background:#fbeae8;border:1px solid #b3261e;color:#5f130e;border-radius:10px;padding:11px 12px;font-size:13.5px;line-height:1.65;margin-top:10px}
+  @media (prefers-color-scheme: dark){ .t2-err{background:#3a1713;color:#f6cfc9} }
+  .t2-err.show{display:block}
+  .t2-result{display:none;background:var(--accent-soft);border:1px solid var(--accent);border-radius:10px;padding:12px;margin-top:10px}
+  .t2-result.show{display:block}
+  .t2-status{font-size:12.5px;color:var(--ink2);min-height:1.6em;margin-top:10px;line-height:1.6}
+  details.t2-token{margin-top:12px;font-size:13px}
+  details.t2-token summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+  details.t2-token input{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;background:var(--panel);color:var(--ink)}
 </style>
 </head>
 <body>
@@ -277,18 +298,51 @@
       </section>
 
       <section class="card">
-        <h2 style="font-size:16px;margin:0 0 6px">TRELLISで裏側まで丸ごと立体にする</h2>
-        <p class="sub" style="margin-bottom:10px">このページの浮き彫りは正面からの立体です。フィギュアのように裏側までAIが推定して作るのが Microsoft の <b>TRELLIS</b>（Tripo AI と同じ種類の仕組み）です。入口は2つあります。どちらも同じ写真をアップロードして使います。</p>
-        <ol style="margin:0 0 12px;padding-left:20px;font-size:13.5px;line-height:1.85">
-          <li>下のどちらかの入口を開く</li>
-          <li>同じ写真をアップロードして生成する</li>
-          <li>できたモデルを GLB / STL でダウンロードする</li>
+        <h2 style="font-size:16px;margin:0 0 6px">TRELLIS.2で裏側まで丸ごと立体にする</h2>
+        <p class="sub" style="margin-bottom:10px">このページの浮き彫りは正面からの立体です。フィギュアのように裏側までAIが推定して作るのが Microsoft の <b>TRELLIS.2</b>（Tripo AI と同じ種類の仕組み）です。<b>下のボタンを押すと、上の「1」で選んだ写真をそのままTRELLIS.2に送って、この画面の中で生成できます。</b>生成はTRELLIS.2のサーバーが行います。家の回線から送るので、1日の利用枠は自宅分になります。</p>
+
+        <div class="ctl">
+          <label>細かさ</label>
+          <div class="seg" id="segT2Res">
+            <button type="button" data-t2res="512" class="on">512（速い）</button>
+            <button type="button" data-t2res="1024">1024（細かい）</button>
+          </div>
+          <div class="hint">1024は細かいぶん、時間と利用枠を多く使います。まず512で試すのがおすすめです。</div>
+        </div>
+
+        <button class="btn primary" id="t2Btn" type="button" style="width:100%;padding:14px">この写真でTRELLIS.2にかける</button>
+        <button class="btn" id="t2Cancel" type="button" style="width:100%;margin-top:8px;display:none">やめる</button>
+        <div class="t2-status"><span id="t2Status">まだ生成していません。押すと写真がTRELLIS.2（Hugging Face）のサーバーに送られます。外部に出したくない写真は、上の浮き彫りだけを使ってください。</span> <span id="t2Clock"></span></div>
+
+        <ol class="t2-steps" id="t2Steps">
+          <li data-step="connect"><span class="dot">1</span><span>TRELLIS.2につなぐ</span></li>
+          <li data-step="preprocess"><span class="dot">2</span><span>写真を送って下ごしらえ（背景を消す）</span></li>
+          <li data-step="generate"><span class="dot">3</span><span>丸ごとの3Dを生成する（一番時間がかかります）</span></li>
+          <li data-step="extract"><span class="dot">4</span><span>GLBファイルを取り出す</span></li>
         </ol>
-        <a class="btn primary" href="https://imageto3dai.org" target="_blank" rel="noopener" style="text-decoration:none;width:100%;margin-bottom:8px">imageto3dai.org でTRELLISを使う</a>
-        <p class="export-note" style="margin:0 0 12px">登録なしで最初の1個は無料で試せます。TRELLISを選んで生成すると、GLB / OBJ / STL（一番長い辺100mm）で書き出せます。刷る時はSTLがそのまま使えます。</p>
+
+        <div class="t2-err" id="t2Err" role="alert"></div>
+
+        <div class="t2-result" id="t2Result">
+          <div style="font-weight:800;margin-bottom:8px">3Dができました</div>
+          <a class="btn primary" id="t2Dl" href="#" target="_blank" rel="noopener" style="text-decoration:none;width:100%">GLBファイルをダウンロード</a>
+          <p class="export-note" id="t2Meta" style="margin:8px 0 0"></p>
+          <p class="export-note" style="margin:4px 0 0">GLBは立体データのファイルです。印刷用にSTLへ変えることもできます。リンクは相手サーバーの都合で切れることがあるので、できたら早めにダウンロードしてください。</p>
+        </div>
+
+        <details class="t2-token">
+          <summary>無料枠がいっぱいの時（合言葉＝トークン）</summary>
+          <p class="export-note" style="margin:0 0 8px">「無料枠がいっぱい」と出た時は、Hugging Faceの無料アカウントで作れる合言葉（アクセストークン）を入れると枠が増えます。合言葉はこの画面の中だけで使い、保存はしません。</p>
+          <input type="password" id="t2Token" placeholder="hf_ から始まる合言葉" autocomplete="off">
+          <p class="export-note" style="margin:6px 0 0">合言葉の作り方：<a href="https://huggingface.co/settings/tokens" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">huggingface.co/settings/tokens</a> を開いて新しいトークンを作り、ここに貼り付けます。</p>
+        </details>
+
+        <hr style="border:none;border-top:1px solid var(--line);margin:16px 0 12px">
+        <p class="sub" style="margin-bottom:10px"><b>予備の入口</b>：上のボタンでうまくいかない時は、こちらを開いて同じ写真をアップロードしても作れます。</p>
         <a class="btn" href="https://huggingface.co/spaces/microsoft/TRELLIS.2" target="_blank" rel="noopener" style="text-decoration:none;width:100%;margin-bottom:8px">Hugging Face 公式デモ（TRELLIS.2）</a>
-        <a class="btn" href="https://huggingface.co/spaces/microsoft/TRELLIS" target="_blank" rel="noopener" style="text-decoration:none;width:100%">Hugging Face 公式デモ（TRELLIS 初代）</a>
-        <p class="export-note">Microsoft公式のデモです。無料ですが、混んでいる時は順番待ちや利用枠の制限があります。モデルの説明は<a href="https://huggingface.co/microsoft/TRELLIS.2-4B" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">公式モデルページ</a>にあります。写真を外部に出したくない物は、このページの浮き彫りだけを使ってください。</p>
+        <a class="btn" href="https://huggingface.co/spaces/microsoft/TRELLIS" target="_blank" rel="noopener" style="text-decoration:none;width:100%;margin-bottom:8px">Hugging Face 公式デモ（TRELLIS 初代）</a>
+        <a class="btn" href="https://imageto3dai.org" target="_blank" rel="noopener" style="text-decoration:none;width:100%">imageto3dai.org でTRELLISを使う</a>
+        <p class="export-note">Microsoft公式のデモです。無料ですが、混んでいる時は順番待ちや利用枠の制限があります。imageto3dai.org は閉まっている場合があります。モデルの説明は<a href="https://huggingface.co/microsoft/TRELLIS.2-4B" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">公式モデルページ</a>にあります。</p>
       </section>
 
       <section class="card howto">
@@ -683,6 +737,265 @@ $("topBtn").addEventListener("click",function(){ el=0.08; });
 $("frontBtn").addEventListener("click",function(){ el=1.35; az=0; });
 $("resetBtn").addEventListener("click",function(){ az=0.7; el=0.95; if(state.heights) fitDistance(params()); });
 $("dlBtn").addEventListener("click",downloadSTL);
+
+/* ---------- TRELLIS.2 direct call (Gradio API on Hugging Face) ---------- */
+var T2_BASE = "https://microsoft-trellis-2.hf.space";
+var T2_FN = { start: 2, preprocess: 4, imageTo3d: 7, extractGlb: 9 };
+var T2_DOTS = { connect: "1", preprocess: "2", generate: "3", extract: "4" };
+var t2Running = false, t2Abort = null, t2Timer = null, t2StartedAt = 0;
+
+function t2TokenVal(){ var v = $("t2Token").value.replace(/\s+/g, ""); return v || null; }
+function t2Headers(json){
+  var h = {};
+  if(json) h["Content-Type"] = "application/json";
+  var tk = t2TokenVal();
+  if(tk) h["Authorization"] = "Bearer " + tk;
+  return h;
+}
+function t2Say(msg){ $("t2Status").textContent = msg; }
+function t2Elapsed(){
+  var s = Math.floor((Date.now() - t2StartedAt) / 1000);
+  return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+}
+function t2Tick(){ if(t2Running) $("t2Clock").textContent = "（経過 " + t2Elapsed() + "）"; }
+function t2SetStep(name, cls){
+  var li = document.querySelector('#t2Steps li[data-step="' + name + '"]');
+  if(!li) return;
+  li.classList.remove("doing", "done", "fail");
+  if(cls) li.classList.add(cls);
+  var dot = li.querySelector(".dot");
+  if(cls === "done") dot.textContent = "✓";
+  else if(cls === "fail") dot.textContent = "!";
+  else if(cls === "doing") dot.textContent = "";
+  else dot.textContent = T2_DOTS[name] || "";
+}
+function t2ResetSteps(){
+  ["connect", "preprocess", "generate", "extract"].forEach(function(n){ t2SetStep(n, ""); });
+}
+function t2ShowErr(msg){
+  var e = $("t2Err");
+  e.textContent = msg;
+  e.classList.add("show");
+}
+function t2Friendly(err){
+  var m = (err && err.message) ? err.message : String(err || "");
+  if((err && err.name === "AbortError") || /aborted/i.test(m)) return "途中でやめました。もう一度押すと、最初からやり直せます。";
+  if(/ZeroGPU|quota|exceeded your/i.test(m)) return "TRELLIS.2の無料枠がいっぱいでした（1日に使える回数の上限です）。時間をおくか、下の「無料枠がいっぱいの時（合言葉＝トークン）」を開いて合言葉を入れると枠が増えます。";
+  if(/queue_full|queue is full/i.test(m)) return "今とても混んでいて、順番待ちに入れませんでした。少し時間をおいて、もう一度押してください。";
+  if(/^timeout$/i.test(m)) return "時間がかかりすぎて止まりました。混んでいる時によく起きます。少しおいて、細かさ512でもう一度試してください。";
+  if(/Failed to fetch|NetworkError|Load failed/i.test(m)) return "TRELLIS.2につながりませんでした。家の回線（Wi-Fi）を確認して、もう一度押してください。";
+  return "うまくいきませんでした：" + m;
+}
+function t2QueueInfo(info){
+  if(!info) return;
+  if(info.rank != null && info.rank > 0){
+    var msg = "順番待ちです（前に約 " + info.rank + " 件）";
+    if(info.eta) msg += "。始まるまで目安あと約 " + Math.max(1, Math.ceil(info.eta)) + " 秒";
+    t2Say(msg + "。この画面を開いたままにしてください。");
+  }
+}
+function t2Join(fnIndex, data, sessionHash, signal){
+  return fetch(T2_BASE + "/gradio_api/queue/join", {
+    method: "POST", headers: t2Headers(true), signal: signal,
+    body: JSON.stringify({ data: data, fn_index: fnIndex, session_hash: sessionHash })
+  }).then(function(r){
+    return r.text().then(function(txt){
+      if(!r.ok) throw new Error("接続エラー（" + r.status + "）" + (txt ? "：" + txt.slice(0, 200) : ""));
+      var j;
+      try{ j = JSON.parse(txt); }catch(e){ throw new Error("相手の返事が読めませんでした"); }
+      if(j.error) throw new Error(j.error);
+      if(!j.event_id) throw new Error("受付番号が返ってきませんでした");
+      return j.event_id;
+    });
+  });
+}
+function t2Wait(sessionHash, eventId, signal, onInfo, timeoutMs){
+  var deadline = Date.now() + (timeoutMs || 600000);
+  function attempt(){
+    if(Date.now() > deadline) return Promise.reject(new Error("timeout"));
+    return fetch(T2_BASE + "/gradio_api/queue/data?session_hash=" + encodeURIComponent(sessionHash), {
+      headers: t2Headers(false), signal: signal
+    }).then(function(r){
+      if(!r.ok) throw new Error("接続エラー（" + r.status + "）");
+      if(!r.body || !r.body.getReader) throw new Error("このブラウザでは進み具合を受け取れませんでした");
+      var reader = r.body.getReader();
+      var dec = new TextDecoder();
+      var buf = "";
+      function pump(){
+        return reader.read().then(function(res){
+          if(res.done){
+            if(Date.now() > deadline) throw new Error("timeout");
+            return attempt();
+          }
+          if(Date.now() > deadline){ try{ reader.cancel(); }catch(e){} throw new Error("timeout"); }
+          buf += dec.decode(res.value, { stream: true });
+          var lines = buf.split("\n");
+          buf = lines.pop();
+          for(var i = 0; i < lines.length; i++){
+            var line = lines[i].trim();
+            if(line.indexOf("data:") !== 0) continue;
+            var msg;
+            try{ msg = JSON.parse(line.slice(5)); }catch(e){ continue; }
+            if(msg.event_id && msg.event_id !== eventId) continue;
+            if(msg.msg === "estimation" && onInfo) onInfo({ rank: msg.rank, eta: msg.rank_eta });
+            if(msg.msg === "queue_full") throw new Error("queue_full");
+            if(msg.msg === "process_completed"){
+              try{ reader.cancel(); }catch(e){}
+              if(msg.output && msg.output.error) throw new Error(msg.output.error);
+              if(msg.success === false) throw new Error("生成に失敗しました");
+              return msg.output;
+            }
+            if(msg.msg === "process_errored" || msg.msg === "error"){
+              throw new Error(msg.error || "生成に失敗しました");
+            }
+          }
+          return pump();
+        });
+      }
+      return pump();
+    });
+  }
+  return attempt();
+}
+function t2Upload(blob, signal){
+  var fd = new FormData();
+  fd.append("files", blob, "photo.jpg");
+  return fetch(T2_BASE + "/gradio_api/upload", {
+    method: "POST", headers: t2Headers(false), body: fd, signal: signal
+  }).then(function(r){
+    return r.text().then(function(txt){
+      if(!r.ok) throw new Error("写真を送れませんでした（" + r.status + "）");
+      var arr;
+      try{ arr = JSON.parse(txt); }catch(e){ throw new Error("写真を送れませんでした"); }
+      if(!arr || !arr[0]) throw new Error("写真を送れませんでした");
+      return arr[0];
+    });
+  });
+}
+function t2PhotoBlob(){
+  return new Promise(function(resolve, reject){
+    if(!state.img){ reject(new Error("写真がまだ選ばれていません")); return; }
+    var iw = state.img.width, ih = state.img.height;
+    var scale = Math.min(1, 1024 / Math.max(iw, ih));
+    var c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(iw * scale));
+    c.height = Math.max(1, Math.round(ih * scale));
+    var g = c.getContext("2d");
+    g.fillStyle = "#ffffff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(state.img, 0, 0, c.width, c.height);
+    if(c.toBlob){
+      c.toBlob(function(b){ if(b) resolve(b); else reject(new Error("写真の準備に失敗しました")); }, "image/jpeg", 0.92);
+    } else {
+      var du = c.toDataURL("image/jpeg", 0.92);
+      var bin = atob(du.split(",")[1]);
+      var arr = new Uint8Array(bin.length);
+      for(var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      resolve(new Blob([arr], { type: "image/jpeg" }));
+    }
+  });
+}
+function t2Run(){
+  if(t2Running) return;
+  if(!state.img){ t2ShowErr("先に上の「1」で写真を選んでください。"); return; }
+  t2Running = true;
+  var ac = ("AbortController" in window) ? new AbortController() : null;
+  t2Abort = ac;
+  var signal = ac ? ac.signal : undefined;
+  $("t2Btn").disabled = true;
+  $("t2Cancel").style.display = "";
+  $("t2Err").classList.remove("show");
+  $("t2Result").classList.remove("show");
+  t2ResetSteps();
+  t2StartedAt = Date.now();
+  clearInterval(t2Timer);
+  t2Timer = setInterval(t2Tick, 1000);
+  t2Tick();
+  var sessionHash = "";
+  var chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  for(var i = 0; i < 22; i++) sessionHash += chars.charAt(Math.floor(Math.random() * chars.length));
+  var resBtn = document.querySelector("#segT2Res button.on");
+  var res = resBtn ? resBtn.dataset.t2res : "512";
+
+  t2SetStep("connect", "doing");
+  t2Say("TRELLIS.2につないでいます…");
+  t2Join(T2_FN.start, [], sessionHash, signal)
+    .then(function(eid){ return t2Wait(sessionHash, eid, signal, null, 120000); })
+    .then(function(){
+      t2SetStep("connect", "done");
+      t2SetStep("preprocess", "doing");
+      t2Say("写真を送っています…");
+      return t2PhotoBlob();
+    })
+    .then(function(blob){ return t2Upload(blob, signal); })
+    .then(function(path){
+      t2Say("写真の下ごしらえをしています（背景を消します）…");
+      var fd = { path: path, meta: { _type: "gradio.FileData" }, orig_name: "photo.jpg" };
+      return t2Join(T2_FN.preprocess, [fd], sessionHash, signal);
+    })
+    .then(function(eid){ return t2Wait(sessionHash, eid, signal, t2QueueInfo, 300000); })
+    .then(function(out){
+      var d = out && out.data && out.data[0];
+      if(!d || !d.path) throw new Error("下ごしらえた写真が返ってきませんでした");
+      t2SetStep("preprocess", "done");
+      t2SetStep("generate", "doing");
+      t2Say("丸ごとの3Dを生成しています。数分かかります。この画面を開いたままにしてください。");
+      var seed = Math.floor(Math.random() * 1000000);
+      var data = [ d, seed, res,
+        7.5, 0.7, 12, 5.0,
+        7.5, 0.5, 12, 3.0,
+        1.0, 0.0, 12, 3.0 ];
+      return t2Join(T2_FN.imageTo3d, data, sessionHash, signal);
+    })
+    .then(function(eid){ return t2Wait(sessionHash, eid, signal, t2QueueInfo, 900000); })
+    .then(function(){
+      t2SetStep("generate", "done");
+      t2SetStep("extract", "doing");
+      t2Say("GLBファイルを取り出しています…");
+      return t2Join(T2_FN.extractGlb, [300000, 2048], sessionHash, signal);
+    })
+    .then(function(eid){ return t2Wait(sessionHash, eid, signal, t2QueueInfo, 300000); })
+    .then(function(out){
+      var files = (out && out.data) || [];
+      var glb = null;
+      for(var i = 0; i < files.length; i++){
+        if(files[i] && files[i].path){
+          glb = files[i];
+          if(/\.glb$/i.test(files[i].path)) break;
+        }
+      }
+      if(!glb) throw new Error("GLBファイルが返ってきませんでした");
+      var url = (glb.url && /^https?:/i.test(glb.url)) ? glb.url : (T2_BASE + "/gradio_api/file=" + glb.path);
+      $("t2Dl").href = url;
+      var meta = "ファイル：" + (glb.orig_name || "model.glb");
+      if(glb.size) meta += "（約 " + (glb.size / 1048576).toFixed(1) + " MB）";
+      $("t2Meta").textContent = meta;
+      $("t2Result").classList.add("show");
+      t2SetStep("extract", "done");
+      t2Say("できました（経過 " + t2Elapsed() + "）。下のボタンからGLBをダウンロードしてください。");
+    })
+    .catch(function(err){
+      var doing = document.querySelector("#t2Steps li.doing");
+      if(doing) t2SetStep(doing.getAttribute("data-step"), "fail");
+      t2ShowErr(t2Friendly(err));
+      t2Say("止まりました。");
+    })
+    .then(function(){
+      t2Running = false;
+      t2Abort = null;
+      clearInterval(t2Timer);
+      $("t2Clock").textContent = "";
+      $("t2Btn").disabled = false;
+      $("t2Cancel").style.display = "none";
+    });
+}
+$("t2Btn").addEventListener("click", t2Run);
+$("t2Cancel").addEventListener("click", function(){ if(t2Abort) t2Abort.abort(); });
+document.querySelectorAll("#segT2Res button").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    document.querySelectorAll("#segT2Res button").forEach(function(b){ b.classList.remove("on"); });
+    btn.classList.add("on");
+  });
+});
 
 /* ---------- start ---------- */
 if(typeof THREE!=="undefined"){
