@@ -259,6 +259,10 @@
           <input type="checkbox" id="cColor" checked>
           <span>プレビューに写真の色を付ける<span class="d">STLには色は入りません。刷る時の見た目の確認用です。</span></span>
         </label>
+        <label class="check">
+          <input type="checkbox" id="cDome">
+          <span>ドーム型（型抜き）<span class="d">被写体の輪郭で切り抜いて、真ん中が丸く盛り上がる立体にします。背景が単色の写真が向いています。</span></span>
+        </label>
       </section>
 
       <section class="card">
@@ -421,6 +425,31 @@ function processImage(){
       h[i] = lum;
     }
   }
+  // dome mode: silhouette mask + rounded dome from the distance transform
+  state.mask = null; state.domeMode = false;
+  if($("cDome") && $("cDome").checked && data){
+    var mask = subjectMask(h, gx, gy);
+    if(mask){
+      var frac = 0; for(var mi=0;mi<mask.length;mi++) frac += mask[mi];
+      frac /= mask.length;
+      if(frac > 0.03 && frac < 0.92){
+        var dist = chamferDist(mask, gx, gy);
+        var dmax = 0; for(var di=0;di<dist.length;di++) if(dist[di]>dmax) dmax = dist[di];
+        if(dmax > 0){
+          var inv = $("cInvert").checked;
+          var dh = new Float32Array(gx*gy);
+          for(var i2=0;i2<gx*gy;i2++){
+            if(!mask[i2]){ dh[i2] = 0; continue; }
+            var dome = Math.pow(Math.min(1, dist[i2]/dmax), 0.65);
+            var det = inv ? 1 - h[i2] : h[i2];
+            var dfac = Math.min(1, dome*1.7);
+            dh[i2] = Math.min(1, dome*0.78 + det*0.38*dfac);
+          }
+          h = dh; state.mask = mask; state.domeMode = true;
+        }
+      }
+    }
+  }
   // smoothing (box blur passes)
   var passes = parseInt($("rSmooth").value,10);
   for(var p=0;p<passes;p++) h = blur(h,gx,gy);
@@ -447,11 +476,93 @@ function blur(src,w,hh){
   }
   return out;
 }
+/* subject mask: flood-fill the background from the borders (colour distance on luminance);
+   fall back to an Otsu threshold when the fill covers almost everything or nothing */
+function subjectMask(lum, w, hh){
+  var n = w*hh, i;
+  // background reference: mean of the four corners (5x5 patches)
+  var corners = [[0,0],[w-5,0],[0,hh-5],[w-5,hh-5]], sum = 0, cnt = 0;
+  for(var c=0;c<4;c++) for(var y=0;y<5;y++) for(var x=0;x<5;x++){
+    var xx = corners[c][0]+x, yy = corners[c][1]+y;
+    if(xx<0||yy<0||xx>=w||yy>=hh) continue;
+    sum += lum[yy*w+xx]; cnt++;
+  }
+  var bg = cnt ? sum/cnt : 0;
+  var tol = 0.22;
+  var isBg = new Uint8Array(n), stack = [];
+  function seed(x,y){ var i=y*w+x; if(!isBg[i] && Math.abs(lum[i]-bg)<tol){ isBg[i]=1; stack.push(i); } }
+  for(var bx=0;bx<w;bx++){ seed(bx,0); seed(bx,hh-1); }
+  for(var by=0;by<hh;by++){ seed(0,by); seed(w-1,by); }
+  while(stack.length){
+    var cur = stack.pop(), cx = cur%w, cy = (cur-cx)/w;
+    if(cx>0) seed(cx-1,cy); if(cx<w-1) seed(cx+1,cy);
+    if(cy>0) seed(cx,cy-1); if(cy<hh-1) seed(cx,cy+1);
+  }
+  var mask = new Uint8Array(n), fg = 0;
+  for(i=0;i<n;i++){ mask[i] = isBg[i] ? 0 : 1; fg += mask[i]; }
+  var frac = fg/n;
+  if(frac < 0.03 || frac > 0.92){
+    // Otsu fallback on luminance
+    var hist = new Array(32).fill(0);
+    for(i=0;i<n;i++) hist[Math.min(31, (lum[i]*32)|0)]++;
+    var total = n, sumAll = 0;
+    for(i=0;i<32;i++) sumAll += i*hist[i];
+    var sumB = 0, wB = 0, best = -1, thr = 16;
+    for(i=0;i<32;i++){
+      wB += hist[i]; if(!wB) continue;
+      var wF = total - wB; if(!wF) break;
+      sumB += i*hist[i];
+      var mB = sumB/wB, mF = (sumAll-sumB)/wF;
+      var between = wB*wF*(mB-mF)*(mB-mF);
+      if(between > best){ best = between; thr = i; }
+    }
+    var t = thr/32;
+    // subject = the smaller side of the threshold
+    var darkSide = 0; for(i=0;i<n;i++) if(lum[i] < t) darkSide++;
+    var useDark = darkSide <= n - darkSide;
+    fg = 0;
+    for(i=0;i<n;i++){ mask[i] = useDark ? (lum[i] < t ? 1 : 0) : (lum[i] >= t ? 1 : 0); fg += mask[i]; }
+    frac = fg/n;
+    if(frac < 0.02 || frac > 0.95) return null;
+  }
+  // clean: drop tiny specks, fill tiny holes (one pass each way by majority of 4-neighbours)
+  var m2 = new Uint8Array(mask);
+  for(var y2=1;y2<hh-1;y2++) for(var x2=1;x2<w-1;x2++){
+    var i2 = y2*w+x2, nb = mask[i2-1]+mask[i2+1]+mask[i2-w]+mask[i2+w];
+    if(mask[i2] && nb <= 1) m2[i2] = 0;
+    if(!mask[i2] && nb >= 4) m2[i2] = 1;
+  }
+  return m2;
+}
+function chamferDist(mask, w, hh){
+  var INF = 1e6, d = new Float32Array(mask.length);
+  var x, y, i;
+  for(i=0;i<mask.length;i++) d[i] = mask[i] ? INF : 0;
+  for(y=0;y<hh;y++) for(x=0;x<w;x++){
+    i = y*w+x; if(!mask[i]) continue;
+    var m = d[i];
+    if(x>0) m = Math.min(m, d[i-1]+1);
+    if(y>0) m = Math.min(m, d[i-w]+1);
+    if(x>0&&y>0) m = Math.min(m, d[i-w-1]+1.414);
+    if(x<w-1&&y>0) m = Math.min(m, d[i-w+1]+1.414);
+    d[i] = m;
+  }
+  for(y=hh-1;y>=0;y--) for(x=w-1;x>=0;x--){
+    i = y*w+x; if(!mask[i]) continue;
+    var m2 = d[i];
+    if(x<w-1) m2 = Math.min(m2, d[i+1]+1);
+    if(y<hh-1) m2 = Math.min(m2, d[i+w]+1);
+    if(x<w-1&&y<hh-1) m2 = Math.min(m2, d[i+w+1]+1.414);
+    if(x>0&&y<hh-1) m2 = Math.min(m2, d[i+w-1]+1.414);
+    d[i] = m2;
+  }
+  return d;
+}
 function drawHeightPreview(){
   var cv = $("heightPrev"), gx=state.gridX, gy=state.gridY;
   cv.width=gx; cv.height=gy;
   var g=cv.getContext("2d"), im=g.createImageData(gx,gy);
-  var inv=$("cInvert").checked;
+  var inv=$("cInvert").checked && !state.domeMode;
   for(var i=0;i<gx*gy;i++){
     var v=state.heights[i]; if(inv) v=1-v;
     var b=Math.round(v*255);
@@ -474,7 +585,7 @@ function params(){
 }
 function heightAt(x,y,p){
   var v = state.heights[y*state.gridX+x];
-  if(p.invert) v = 1-v;
+  if(p.invert && !state.domeMode) v = 1-v;
   return p.baseMM + v*p.reliefMM;
 }
 
@@ -542,6 +653,30 @@ function resize(){
 function buildMesh(){
   if(!state.heights || typeof THREE==="undefined") return;
   var p=params(), gx=state.gridX, gy=state.gridY;
+  if(state.domeMode && state.mask){
+    var tris = buildSolidTriangles();
+    state.domeTris = tris.length;
+    var posArr = new Float32Array(tris.length*9);
+    for(var ti=0; ti<tris.length; ti++){
+      for(var tj=0; tj<3; tj++){
+        posArr[ti*9+tj*3]   = tris[ti][tj][0];
+        posArr[ti*9+tj*3+1] = tris[ti][tj][1];
+        posArr[ti*9+tj*3+2] = tris[ti][tj][2];
+      }
+    }
+    var dgeo = new THREE.BufferGeometry();
+    dgeo.setAttribute("position", new THREE.BufferAttribute(posArr,3));
+    dgeo.computeVertexNormals();
+    if(texObj){ texObj.dispose(); texObj=null; }
+    if(topMesh){ scene.remove(topMesh); topMesh.geometry.dispose(); topMesh.material.dispose(); }
+    topMesh = new THREE.Mesh(dgeo, new THREE.MeshStandardMaterial({color:0xd9cfc0, roughness:0.85, metalness:0.0}));
+    scene.add(topMesh);
+    if(baseMesh){ scene.remove(baseMesh); baseMesh.geometry.dispose(); baseMesh.material.dispose(); baseMesh=null; }
+    updateSpec(p);
+    fitDistance(p);
+    return;
+  }
+  state.domeTris = null;
   // top surface
   var pos=[], uv=[], idx=[];
   for(var y=0;y<gy;y++) for(var x=0;x<gx;x++){
@@ -584,17 +719,26 @@ function fitDistance(p){
 }
 function updateSpec(p){
   var gx=state.gridX, gy=state.gridY;
-  var tris=(gx-1)*(gy-1)*2 + (gx+gy)*2 + 2;
+  var tris = state.domeTris != null ? state.domeTris : (gx-1)*(gy-1)*2 + (gx+gy)*2 + 2;
   $("sW").textContent=p.widthMM.toFixed(1)+" mm";
   $("sD").textContent=p.depthMM.toFixed(1)+" mm";
   $("sH").textContent=(p.baseMM+p.reliefMM).toFixed(1)+" mm";
   $("sTri").textContent=tris.toLocaleString("ja-JP");
   // volume: base + sum of relief heights (mm^3) -> cm^3 -> g
   var cell=(p.widthMM/(gx-1))*(p.depthMM/(gy-1));
-  var vol=p.widthMM*p.depthMM*p.baseMM;
-  for(var i=0;i<state.heights.length;i++){
-    var v=state.heights[i]; if(p.invert)v=1-v;
-    vol+=v*p.reliefMM*cell;
+  var vol;
+  if(state.domeMode && state.mask){
+    vol = 0;
+    for(var i=0;i<state.heights.length;i++){
+      if(!state.mask[i]) continue;
+      vol += (p.baseMM + state.heights[i]*p.reliefMM)*cell;
+    }
+  } else {
+    vol=p.widthMM*p.depthMM*p.baseMM;
+    for(var i=0;i<state.heights.length;i++){
+      var v=state.heights[i]; if(p.invert)v=1-v;
+      vol+=v*p.reliefMM*cell;
+    }
   }
   var grams=vol/1000*1.24;
   $("sFil").textContent="約 "+grams.toFixed(1)+" g";
@@ -615,6 +759,30 @@ function buildSolidTriangles(){
   }
   var tris=[];
   var x,y,a,b,c,d;
+  if(state.domeMode && state.mask){
+    var mask = state.mask;
+    var kept = new Uint8Array((gx-1)*(gy-1));
+    for(y=0;y<gy-1;y++) for(x=0;x<gx-1;x++){
+      if(mask[y*gx+x]||mask[y*gx+x+1]||mask[(y+1)*gx+x]||mask[(y+1)*gx+x+1]) kept[y*(gx-1)+x]=1;
+    }
+    function wall(tA,tB,bA,bB,flip){
+      if(flip) tris.push([tA,bA,tB],[tB,bA,bB]);
+      else tris.push([tA,tB,bA],[tB,bB,bA]);
+    }
+    for(y=0;y<gy-1;y++) for(x=0;x<gx-1;x++){
+      if(!kept[y*(gx-1)+x]) continue;
+      a=topV(x,y); b=topV(x+1,y); c=topV(x,y+1); d=topV(x+1,y+1);
+      tris.push([a,b,c],[b,d,c]);
+      var ba=botV(x,y), bb=botV(x+1,y), bc=botV(x,y+1), bd=botV(x+1,y+1);
+      tris.push([ba,bc,bb],[bb,bc,bd]);
+      // boundary walls where the neighbouring cell is absent
+      if(x===0 || !kept[y*(gx-1)+x-1]) wall(a,c,ba,bc,true);        // -X side
+      if(x===gx-2 || !kept[y*(gx-1)+x+1]) wall(b,d,bb,bd,false);    // +X side
+      if(y===0 || !kept[(y-1)*(gx-1)+x]) wall(a,b,ba,bb,false);     // -Z side
+      if(y===gy-2 || !kept[(y+1)*(gx-1)+x]) wall(c,d,bc,bd,true);   // +Z side
+    }
+    return tris;
+  }
   for(y=0;y<gy-1;y++) for(x=0;x<gx-1;x++){
     a=topV(x,y); b=topV(x+1,y); c=topV(x,y+1); d=topV(x+1,y+1);
     tris.push([a,b,c],[b,d,c]);
@@ -715,8 +883,9 @@ $("grayBtn").addEventListener("click",function(){
   $(id).addEventListener("input",function(){ buildMesh(); });
 });
 $("rSmooth").addEventListener("input",function(){ processImage(); });
-$("cInvert").addEventListener("change",function(){ drawHeightPreview(); buildMesh(); });
+$("cInvert").addEventListener("change",function(){ if($("cDome") && $("cDome").checked){ processImage(); } else { drawHeightPreview(); buildMesh(); } });
 $("cColor").addEventListener("change",function(){ buildMesh(); });
+$("cDome").addEventListener("change",function(){ processImage(); });
 
 document.querySelectorAll("[data-w]").forEach(function(btn){
   btn.addEventListener("click",function(){
